@@ -25,8 +25,8 @@ footer{background:var(--lime);color:var(--ink);padding-block:clamp(40px,7vw,82px
 .prism-stage{--size:clamp(128px,18vw,224px);--yaw:-30deg;--pitch:57deg;position:relative;display:grid;place-items:center;width:100%;height:clamp(236px,28vw,340px);padding:0;border:0;color:var(--text);background:transparent;perspective:760px;touch-action:pan-y;cursor:grab}
 .prism-stage:active{cursor:grabbing}.prism-stage:focus-visible{outline-offset:-6px}
 .prism-stage::before{content:"";position:absolute;inset:0;background-image:radial-gradient(#d9ef902e 1px,transparent 1px);background-size:17px 17px;mask-image:radial-gradient(ellipse,#000,transparent 76%);pointer-events:none}
-.prism-caption{display:flex;justify-content:space-between;gap:6px 15px;flex-wrap:wrap;padding:11px 15px;color:var(--muted);border-top:1px solid #414a37;background:#171c15;font: .74rem/1.45 var(--mono)}
-.prism-caption strong{color:var(--lime)}.prism-stack{display:grid;gap:7px;padding:0 15px 13px;background:#171c15}.prism-stack[hidden]{display:none}
+.prism-caption{display:flex;width:100%;min-height:44px;border:0;text-align:left;cursor:pointer;justify-content:space-between;gap:6px 15px;flex-wrap:wrap;padding:11px 15px;color:var(--muted);border-top:1px solid #414a37;background:#171c15;font: .74rem/1.45 var(--mono)}
+.prism-caption strong{color:var(--lime)}.prism-caption:hover{background:#222b1c}.prism-caption:focus-visible{outline-offset:-4px}.prism-stack{display:grid;gap:7px;padding:0 15px 13px;background:#171c15}.prism-stack[hidden]{display:none}
 .prism-stack div{display:grid;grid-template-columns:6.5rem 1fr;gap:6px;border-top:1px solid #3b4634;padding-top:7px;font-size:.82rem}.prism-stack dt{color:var(--lime)}.prism-stack dd{margin:0;color:var(--text)}
 .stack-case-map{margin-bottom:clamp(30px,6vw,70px)}
 .stack-case-map .diagram ol{display:grid;grid-auto-rows:1fr;gap:19px}
@@ -50,7 +50,7 @@ footer{background:var(--lime);color:var(--ink);padding-block:clamp(40px,7vw,82px
    <canvas aria-hidden="true"></canvas>
    </button>
    <figcaption>
-    <div class="prism-caption"><strong id="prism-action">Abrir stack</strong><span id="prism-help">Tocá para abrir · Arrastrá o usá las flechas para girar</span></div>
+    <button type="button" class="prism-caption" id="prism-action" aria-expanded="false" aria-controls="prism-stack" aria-labelledby="prism-action-text"><strong id="prism-action-text">Abrir stack</strong><span id="prism-help">Tocá para abrir · Arrastrá o usá las flechas para girar</span></button>
     <dl id="prism-stack" class="prism-stack" hidden>
      <div><dt>Interfaz</dt><dd>TypeScript · React · Next.js</dd></div>
      <div><dt>APIs</dt><dd>Node.js / Express · Python / FastAPI</dd></div>
@@ -122,19 +122,25 @@ footer{background:var(--lime);color:var(--ink);padding-block:clamp(40px,7vw,82px
   stage.style.setProperty('--yaw',yaw+'deg');
   stage.style.setProperty('--pitch',pitch+'deg');
  }
- stage.addEventListener('click',event=>{
-  if(event.detail&&wasDragged){wasDragged=false;return;}
+ function toggleStack(){
   const open=stage.getAttribute('aria-expanded')!=='true';
   stage.setAttribute('aria-expanded',String(open));
   stage.setAttribute('aria-label',open?'Cerrar stack tecnológico':'Abrir stack tecnológico');
   stack.hidden=!open;
-  label.textContent=open?'Cerrar stack':'Abrir stack';
+  label.querySelector('strong').textContent=open?'Cerrar stack':'Abrir stack';
+  label.setAttribute('aria-expanded',String(open));
+ }
+ label.addEventListener('click',toggleStack);
+ stage.addEventListener('click',event=>{
+  if(event.detail&&wasDragged){wasDragged=false;return;}
+  toggleStack();
  });
  stage.addEventListener('pointerdown',event=>{
   if(event.button!==0||drag)return;
   wasDragged=false;
   drag={id:event.pointerId,x:event.clientX,y:event.clientY,initialX:event.clientX,initialY:event.clientY};
   stage.setPointerCapture(event.pointerId);
+  stage.dataset.dragging='true';
  });
  stage.addEventListener('pointermove',event=>{
   if(!drag||event.pointerId!==drag.id)return;
@@ -142,7 +148,7 @@ footer{background:var(--lime);color:var(--ink);padding-block:clamp(40px,7vw,82px
   if(wasDragged)rotate((event.clientX-drag.x)*.6,(event.clientY-drag.y)*.38);
   drag.x=event.clientX;drag.y=event.clientY;
  });
- stage.addEventListener('lostpointercapture',()=>{drag=null;});
+ stage.addEventListener('lostpointercapture',()=>{drag=null;delete stage.dataset.dragging;});
  stage.addEventListener('keydown',event=>{
   const delta={ArrowLeft:[-9,0],ArrowRight:[9,0],ArrowUp:[0,-6],ArrowDown:[0,6]}[event.key];
   if(!delta)return;
@@ -175,10 +181,13 @@ footer{background:var(--lime);color:var(--ink);padding-block:clamp(40px,7vw,82px
   return {normal,distance,points,label:technologies[i]};
  });
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- let openness=0,frame=0;
+ let openness=0,frame=0,spin=0,lastFrame=null,visible=true;
  function schedule(){if(!frame)frame=requestAnimationFrame(draw);}
- function draw(){
+ function draw(now){
   frame=0;
+  const elapsed=lastFrame===null?0:Math.min(now-lastFrame,50);
+  lastFrame=now;
+  if(!reduced.matches&&visible&&!stage.dataset.dragging)spin=(spin+elapsed*Math.PI*2/36000)%(Math.PI*2);
   const w=stage.clientWidth,h=stage.clientHeight,dpi=Math.min(2,devicePixelRatio||1);
   if(!w||!h)return;
   if(canvas.width!==Math.round(w*dpi)||canvas.height!==Math.round(h*dpi)){
@@ -189,7 +198,7 @@ footer{background:var(--lime);color:var(--ink);padding-block:clamp(40px,7vw,82px
   const target=Number(stage.getAttribute('aria-expanded')==='true');
   openness+=(target-openness)*(reduced.matches?1:.17);
   if(Math.abs(target-openness)<.005)openness=target;
-  const yaw=(parseFloat(stage.style.getPropertyValue('--yaw'))||0)*Math.PI/180+.61;
+  const yaw=(parseFloat(stage.style.getPropertyValue('--yaw'))||0)*Math.PI/180+.61+spin;
   const pitch=((parseFloat(stage.style.getPropertyValue('--pitch'))||57)-47)*Math.PI/180;
   const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
   const scale=Math.min(w,h)*(.228-.036*openness);
@@ -237,11 +246,13 @@ footer{background:var(--lime);color:var(--ink);padding-block:clamp(40px,7vw,82px
    ctx.restore();
   }
   for(const face of view)if(face.center[2]>0)paint(face);
-  if(openness!==target)schedule();
+  if(visible&&(!reduced.matches||openness!==target))schedule();
  }
  stage.style.setProperty('--yaw','-30deg');
  stage.style.setProperty('--pitch','57deg');
  new ResizeObserver(schedule).observe(stage);
+ new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;lastFrame=null;if(visible)schedule();}).observe(stage);
+ reduced.addEventListener('change',schedule);
  new MutationObserver(schedule).observe(stage,{attributes:true,attributeFilter:['style','aria-expanded']});
  schedule();
 })();
